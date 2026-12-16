@@ -276,3 +276,14 @@ async def test_already_logged_out_is_fine(fake_cloud, tmp_path):
     fake_cloud.error = BadRequest("Logged out")
     await main._log_out_from_cloud(cfg)
     assert (tmp_path / main.CLOUD_LOGOUT_MARKER).exists()
+
+
+async def test_started_message_only_after_connection(fake_cloud, tmp_path, caplog):
+    """O'rnatish fayli shu yozuvga qaraydi — u aloqa o'rnatilgandan keyingina chiqishi kerak."""
+    import logging
+
+    cfg = Config(token=FAKE_TOKEN, allowed_user_ids=(1,), api_url="http://b:8081", work_dir=str(tmp_path))
+    app = main.build_application(cfg)
+    with caplog.at_level(logging.INFO):
+        await main._post_init(app)
+    assert "Bot ishga tushdi (ko'prik orqali, 2 GB gacha)" in caplog.text

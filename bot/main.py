@@ -143,6 +143,7 @@ async def _log_out_from_cloud(config: Config) -> None:
 
 
 async def _post_init(app: Application) -> None:
+    # Bu yerga yetib kelindi — demak Telegram (yoki ko'prik) bilan aloqa bor.
     config: Config = app.bot_data["config"]
     Path(config.work_dir).mkdir(parents=True, exist_ok=True)
     if config.local_mode:
@@ -150,10 +151,22 @@ async def _post_init(app: Application) -> None:
     removed = video.cleanup_old_files(config.work_dir, config.files_dir)
     if removed:
         logger.info("Eski vaqtinchalik fayllar o'chirildi: %d ta", removed)
+    logger.info(
+        "Bot ishga tushdi (%s), ruxsat berilganlar soni: %d",
+        "ko'prik orqali, 2 GB gacha" if config.local_mode else "oddiy rejim, 20 MB gacha",
+        len(config.allowed_user_ids),
+    )
 
 
 def build_application(config: Config) -> Application:
-    builder = Application.builder().token(config.token).post_init(_post_init)
+    builder = (
+        Application.builder()
+        .token(config.token)
+        .post_init(_post_init)
+        # Ko'prik birinchi marta Telegram'ga ulanayotganda sekin javob berishi mumkin.
+        .connect_timeout(30)
+        .read_timeout(30)
+    )
     if config.local_mode:
         builder = (
             builder.base_url(f"{config.api_url}/bot")
@@ -179,11 +192,7 @@ def main() -> None:
     logging.getLogger("httpx").setLevel(logging.WARNING)
     config = load_config()
     app = build_application(config)
-    logger.info(
-        "Bot ishga tushdi (%s), ruxsat berilganlar soni: %d",
-        "ko'prik orqali, 2 GB gacha" if config.local_mode else "oddiy rejim, 20 MB gacha",
-        len(config.allowed_user_ids),
-    )
+    logger.info("Telegram'ga ulanyapman...")
     app.run_polling(allowed_updates=Update.ALL_TYPES)
 
 

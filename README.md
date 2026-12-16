@@ -25,7 +25,17 @@ Namuna: `.env.example`.
 
 ## Ko'prik bilan ishga tushirish
 
-Docker o'rnatilgan har qanday VPS serverda:
+Eng oson yo'li: Ubuntu 24.04 VPS'da root sifatida bitta buyruq.
+U Docker'ni o'rnatadi, kodni yuklaydi, 4 ta sozlamani so'raydi va botni ishga tushiradi:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/rm3060835-design/Montaj-bot/refs/heads/claude/telegram-bot-uzbek-r8j721/deploy/setup.sh | bash
+```
+
+Shu buyruqni qayta ishga tushirsangiz, bot yangilanadi (sozlamalar saqlanib qoladi).
+Sozlamalarni o'zgartirish uchun: `curl ... | RESET_ENV=1 bash`.
+
+Qo'lda o'rnatish (Docker o'rnatilgan har qanday serverda):
 
 ```bash
 git clone <repo> && cd Montaj-bot

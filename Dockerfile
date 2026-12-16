@@ -1,16 +1,18 @@
-FROM python:3.12-slim
+FROM ubuntu:24.04
 
-# ffmpeg: videoni o'qish, keyinchalik kesish va montaj uchun
+# python va ffmpeg (videoni o'qish, keyinchalik kesish va montaj uchun)
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ffmpeg \
+    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+        python3 python3-venv ffmpeg ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1
+    PYTHONUNBUFFERED=1 \
+    PATH="/opt/venv/bin:$PATH"
 
 WORKDIR /app
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+RUN python3 -m venv /opt/venv && pip install --no-cache-dir -r requirements.txt
 
 COPY bot ./bot
 
