@@ -2,7 +2,7 @@
 
 Ikki rejimda ishlaydi:
 - oddiy: Telegram'ning umumiy serveri orqali (video 20 MB gacha);
-- ko'prik: o'zimizning Local Bot API Server orqali (video 2 GB gacha).
+- ko'prik: o'zimizning Local Bot API Server orqali (4 GB gacha qabul qiladi, 2 GB gacha qaytaradi).
 """
 import logging
 import tempfile
@@ -34,6 +34,10 @@ TOO_BIG_TEXT = (
 )
 RECEIVED_TEXT = "Videongizni oldim ✅ Tekshiryapman..."
 INFO_TEXT = "📹 Davomiyligi: {duration}\n📦 Hajmi: {size}"
+CANT_SEND_BACK_TEXT = (
+    "Bu video {size} — Telegram botlarga {limit} dan katta faylni yuborishga ruxsat bermaydi, "
+    "shuning uchun uni qaytarib yubora olmayman. Lekin qabul qildim va ishlay olaman ✅"
+)
 ERROR_TEXT = "Videoni o'qishda xatolik bo'ldi. Iltimos, boshqa video yuborib ko'ring."
 
 
@@ -110,6 +114,15 @@ async def handle_video(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
                     size=video.format_size(info["size"]),
                 )
             )
+            send_limit = video.max_send_size(config.local_mode)
+            if info["size"] > send_limit:
+                await message.reply_text(
+                    CANT_SEND_BACK_TEXT.format(
+                        size=video.format_size(info["size"]),
+                        limit=video.format_size(send_limit),
+                    )
+                )
+                return
             await message.reply_video(
                 video=path,
                 caption="Mana videongiz 🎬",
@@ -153,7 +166,7 @@ async def _post_init(app: Application) -> None:
         logger.info("Eski vaqtinchalik fayllar o'chirildi: %d ta", removed)
     logger.info(
         "Bot ishga tushdi (%s), ruxsat berilganlar soni: %d",
-        "ko'prik orqali, 2 GB gacha" if config.local_mode else "oddiy rejim, 20 MB gacha",
+        "ko'prik orqali, 4 GB gacha" if config.local_mode else "oddiy rejim, 20 MB gacha",
         len(config.allowed_user_ids),
     )
 

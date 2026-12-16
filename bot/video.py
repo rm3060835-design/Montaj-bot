@@ -8,10 +8,16 @@ import time
 from pathlib import Path
 
 MB = 1024 * 1024
-# Oddiy Telegram serveri botga 20 MB dan katta faylni yuklab olishga ruxsat bermaydi.
+GB = 1024 * MB
+
+# Oddiy Telegram serveri: botga 20 MB gacha qabul qilish, 50 MB gacha yuborish.
 MAX_DOWNLOAD_BYTES = 20 * MB
-# Ko'prik (Local Bot API Server) bilan chegara 2000 MB.
-MAX_LOCAL_BYTES = 2000 * MB
+MAX_UPLOAD_BYTES = 50 * MB
+# Ko'prik (Local Bot API Server): qabul qilishda Telegram chegara qo'ymaydi,
+# eng katta video — Telegram Premium foydalanuvchisi yuboradigan 4 GB.
+# Bot o'zi esa 2000 MB gacha yubora oladi.
+MAX_LOCAL_BYTES = 4 * GB
+MAX_LOCAL_UPLOAD_BYTES = 2000 * MB
 
 # Ko'prik yuklab olgan fayllar turadigan papkalar (ko'prikning ichki bazasiga tegmaymiz).
 _SERVER_FILE_DIRS = ("videos", "documents", "video_notes", "animations", "temp")
@@ -22,7 +28,13 @@ class VideoError(Exception):
 
 
 def max_size(local_mode: bool) -> int:
+    """Bot qabul qila oladigan eng katta video."""
     return MAX_LOCAL_BYTES if local_mode else MAX_DOWNLOAD_BYTES
+
+
+def max_send_size(local_mode: bool) -> int:
+    """Bot qaytarib yubora oladigan eng katta video."""
+    return MAX_LOCAL_UPLOAD_BYTES if local_mode else MAX_UPLOAD_BYTES
 
 
 def is_too_big(size_bytes, limit: int = MAX_DOWNLOAD_BYTES) -> bool:

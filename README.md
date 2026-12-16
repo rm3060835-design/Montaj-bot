@@ -7,8 +7,8 @@ Ikki rejimda ishlaydi:
 
 | Rejim | Video hajmi | Qanday ishga tushadi |
 |---|---|---|
-| Ko'prik bilan (tavsiya) | **2 GB gacha** | `docker compose up -d --build` |
-| Oddiy | 20 MB gacha | faqat `Dockerfile` |
+| Ko'prik bilan (tavsiya) | **4 GB gacha** qabul qiladi, 2 GB gacha qaytaradi | `docker compose up -d --build` |
+| Oddiy | 20 MB gacha qabul qiladi, 50 MB gacha qaytaradi | faqat `Dockerfile` |
 
 "Ko'prik" bu Telegram'ning rasmiy **Local Bot API Server** dasturi. U bot bilan bitta serverda ishlaydi.
 
@@ -41,7 +41,7 @@ Qo'lda o'rnatish (Docker o'rnatilgan har qanday serverda):
 git clone <repo> && cd Montaj-bot
 cp .env.example .env      # keyin .env ichiga qiymatlarni yozing
 docker compose up -d --build
-docker compose logs -f bot    # "ko'prik orqali, 2 GB gacha" yozuvi chiqishi kerak
+docker compose logs -f bot    # "ko'prik orqali, 4 GB gacha" yozuvi chiqishi kerak
 ```
 
 Eslatmalar:

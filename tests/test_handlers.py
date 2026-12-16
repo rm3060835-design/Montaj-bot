@@ -128,16 +128,47 @@ async def test_big_video_is_accepted_with_bridge(sample_video, local_context, tm
     assert not server_file.exists()
 
 
-async def test_over_2gb_is_refused_even_with_bridge(local_context):
-    media = make_media(2100 * 1024 * 1024)
+async def test_3gb_video_is_accepted_with_bridge(local_context):
+    media = make_media(3 * 1024 * 1024 * 1024)
+    media.get_file.side_effect = RuntimeError("bu yerda to'xtaymiz")
+    msg = make_message(video=media)
+
+    try:
+        await main.handle_video(SimpleNamespace(message=msg), local_context)
+    except RuntimeError:
+        pass
+
+    assert replies(msg)[0].startswith("Videongizni oldim")
+    media.get_file.assert_called_once()
+
+
+async def test_over_4gb_is_refused_even_with_bridge(local_context):
+    media = make_media(5 * 1024 * 1024 * 1024)
     msg = make_message(video=media)
 
     await main.handle_video(SimpleNamespace(message=msg), local_context)
 
     text = replies(msg)[0]
     assert "juda katta" in text
-    assert "2.0 GB" in text  # 2000 MB chegarasi
+    assert "4.0 GB" in text
     media.get_file.assert_not_called()
+
+
+async def test_too_big_to_send_back_is_explained(sample_video, local_context, tmp_path, monkeypatch):
+    # Haqiqiy 2 GB fayl yaratmaslik uchun yuborish chegarasini vaqtincha kichraytiramiz.
+    monkeypatch.setattr(main.video, "max_send_size", lambda local_mode: 1000)
+    server_file = tmp_path / "videos" / "big.mp4"
+    server_file.parent.mkdir()
+    shutil.copy(sample_video, server_file)
+    msg = make_message(video=make_media(server_file.stat().st_size, file_path=str(server_file)))
+
+    await main.handle_video(SimpleNamespace(message=msg), local_context)
+
+    texts = replies(msg)
+    assert "Davomiyligi: 3 soniya" in texts[1]
+    assert "qaytarib yubora olmayman" in texts[2]
+    msg.reply_video.assert_not_called()
+    assert not server_file.exists()  # baribir tozalanadi
 
 
 async def test_broken_video_gives_friendly_error(tmp_path, cloud_context):
@@ -286,4 +317,4 @@ async def test_started_message_only_after_connection(fake_cloud, tmp_path, caplo
     app = main.build_application(cfg)
     with caplog.at_level(logging.INFO):
         await main._post_init(app)
-    assert "Bot ishga tushdi (ko'prik orqali, 2 GB gacha)" in caplog.text
+    assert "Bot ishga tushdi (ko'prik orqali, 4 GB gacha)" in caplog.text

@@ -43,9 +43,12 @@ def test_broken_file_raises(tmp_path):
 
 def test_limits():
     assert video.max_size(False) == 20 * 1024 * 1024
-    assert video.max_size(True) == 2000 * 1024 * 1024
-    assert not video.is_too_big(500 * 1024 * 1024, video.max_size(True))
+    assert video.max_size(True) == 4 * 1024 * 1024 * 1024
+    assert video.max_send_size(False) == 50 * 1024 * 1024
+    assert video.max_send_size(True) == 2000 * 1024 * 1024
+    assert not video.is_too_big(3 * 1024 * 1024 * 1024, video.max_size(True))
     assert video.format_size(2000 * 1024 * 1024) == "2.0 GB"
+    assert video.format_size(4 * 1024 * 1024 * 1024) == "4.0 GB"
 
 
 def test_cleanup_removes_only_old_videos(tmp_path):
