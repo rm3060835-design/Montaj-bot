@@ -4,22 +4,35 @@ Keyinchalik kesish va montaj funksiyalari shu faylga qo'shiladi.
 """
 import json
 import subprocess
+import time
 from pathlib import Path
 
-# Telegram Bot API bot orqali 20 MB dan katta faylni yuklab olishga ruxsat bermaydi.
-MAX_DOWNLOAD_BYTES = 20 * 1024 * 1024
+MB = 1024 * 1024
+# Oddiy Telegram serveri botga 20 MB dan katta faylni yuklab olishga ruxsat bermaydi.
+MAX_DOWNLOAD_BYTES = 20 * MB
+# Ko'prik (Local Bot API Server) bilan chegara 2000 MB.
+MAX_LOCAL_BYTES = 2000 * MB
+
+# Ko'prik yuklab olgan fayllar turadigan papkalar (ko'prikning ichki bazasiga tegmaymiz).
+_SERVER_FILE_DIRS = ("videos", "documents", "video_notes", "animations", "temp")
 
 
 class VideoError(Exception):
     """Videoni o'qib bo'lmasa."""
 
 
-def is_too_big(size_bytes) -> bool:
-    return size_bytes is not None and size_bytes > MAX_DOWNLOAD_BYTES
+def max_size(local_mode: bool) -> int:
+    return MAX_LOCAL_BYTES if local_mode else MAX_DOWNLOAD_BYTES
+
+
+def is_too_big(size_bytes, limit: int = MAX_DOWNLOAD_BYTES) -> bool:
+    return size_bytes is not None and size_bytes > limit
 
 
 def format_size(size_bytes: int) -> str:
-    mb = size_bytes / (1024 * 1024)
+    mb = size_bytes / MB
+    if mb >= 1000:
+        return f"{mb / 1024:.1f} GB"
     if mb >= 1:
         return f"{mb:.1f} MB"
     return f"{size_bytes / 1024:.0f} KB"
@@ -65,3 +78,31 @@ def describe(path) -> dict:
         "duration": get_duration(path),
         "size": path.stat().st_size,
     }
+
+
+def cleanup_old_files(work_dir=None, files_dir=None, max_age_hours: float = 6) -> int:
+    """Eskirib qolgan vaqtinchalik videolarni o'chiradi. O'chirilgan fayllar sonini qaytaradi.
+
+    Bot xatolik bilan to'xtab qolsa ham disk asta-sekin to'lib qolmasligi uchun.
+    """
+    folders = []
+    if work_dir:
+        folders.append(Path(work_dir))
+    if files_dir:
+        root = Path(files_dir)
+        for name in _SERVER_FILE_DIRS:
+            folders.extend(root.glob(f"*/{name}"))
+
+    cutoff = time.time() - max_age_hours * 3600
+    removed = 0
+    for folder in folders:
+        if not folder.is_dir():
+            continue
+        for item in folder.rglob("*"):
+            try:
+                if item.is_file() and not item.name.startswith(".") and item.stat().st_mtime < cutoff:
+                    item.unlink()
+                    removed += 1
+            except OSError:
+                pass
+    return removed

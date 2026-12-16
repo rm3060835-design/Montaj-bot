@@ -1,0 +1,36 @@
+# Bot va ko'prikni (Local Bot API Server) birga ishga tushiradi.
+# Ishga tushirish:  docker compose up -d --build
+# Maxfiy kalitlar shu papkadagi .env faylidan olinadi (namuna: .env.example).
+
+services:
+  telegram-bot-api:
+    # Telegram'ning rasmiy ko'prik dasturi (aniq versiyasi qotirilgan).
+    image: aiogram/telegram-bot-api@sha256:cabce6460c787a9c66c972168c93a7458b8f0795efe790e0087507042c4c15ec
+    restart: unless-stopped
+    environment:
+      TELEGRAM_API_ID: ${TELEGRAM_API_ID:?.env faylida TELEGRAM_API_ID yozilmagan}
+      TELEGRAM_API_HASH: ${TELEGRAM_API_HASH:?.env faylida TELEGRAM_API_HASH yozilmagan}
+      # Botga 2 GB gacha fayllar bilan ishlash imkonini beradi.
+      TELEGRAM_LOCAL: "1"
+    volumes:
+      - bot-api-data:/var/lib/telegram-bot-api
+    # Port tashqariga ochilmaydi: ko'prikka faqat bot ulanadi.
+
+  bot:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      - telegram-bot-api
+    # Ko'prik bilan bir xil foydalanuvchi: uning fayllarini o'qiy va o'chira oladi.
+    user: "101:101"
+    environment:
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:?.env faylida TELEGRAM_BOT_TOKEN yozilmagan}
+      ALLOWED_USER_ID: ${ALLOWED_USER_ID:?.env faylida ALLOWED_USER_ID yozilmagan}
+      TELEGRAM_API_URL: http://telegram-bot-api:8081
+      WORK_DIR: /var/lib/telegram-bot-api/montaj-work
+      FILES_DIR: /var/lib/telegram-bot-api
+    volumes:
+      - bot-api-data:/var/lib/telegram-bot-api
+
+volumes:
+  bot-api-data:

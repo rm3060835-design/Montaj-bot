@@ -1,10 +1,11 @@
 """Sozlamalarni muhit o'zgaruvchilaridan (environment variables) o'qish.
 
-Token hech qachon kodda saqlanmaydi: u faqat TELEGRAM_BOT_TOKEN
-maxfiy sozlamasidan olinadi.
+Token va boshqa maxfiy kalitlar hech qachon kodda saqlanmaydi: ular faqat
+server sozlamalaridan olinadi.
 """
 import os
 import re
+import tempfile
 from dataclasses import dataclass
 
 
@@ -16,6 +17,16 @@ class ConfigError(Exception):
 class Config:
     token: str
     allowed_user_ids: tuple
+    # Ko'prik (Local Bot API Server) manzili. Bo'sh bo'lsa — oddiy Telegram serveri.
+    api_url: str = ""
+    # Videolar vaqtincha saqlanadigan papka.
+    work_dir: str = ""
+    # Ko'prik yuklab olgan fayllar turadigan papka (eski fayllarni tozalash uchun).
+    files_dir: str = ""
+
+    @property
+    def local_mode(self) -> bool:
+        return bool(self.api_url)
 
 
 def load_config(env=None) -> Config:
@@ -39,4 +50,17 @@ def load_config(env=None) -> Config:
                 "Faqat raqamlar, vergul bilan ajratilgan bo'lishi kerak."
             ) from None
 
-    return Config(token=token, allowed_user_ids=tuple(dict.fromkeys(ids)))
+    api_url = (env.get("TELEGRAM_API_URL") or "").strip().rstrip("/")
+    if api_url and not re.match(r"^https?://", api_url):
+        raise ConfigError("TELEGRAM_API_URL http:// yoki https:// bilan boshlanishi kerak.")
+
+    work_dir = (env.get("WORK_DIR") or "").strip() or tempfile.gettempdir()
+    files_dir = (env.get("FILES_DIR") or "").strip()
+
+    return Config(
+        token=token,
+        allowed_user_ids=tuple(dict.fromkeys(ids)),
+        api_url=api_url,
+        work_dir=work_dir,
+        files_dir=files_dir,
+    )
