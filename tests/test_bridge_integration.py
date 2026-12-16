@@ -73,17 +73,17 @@ class FakeBridge:
 
 
 @pytest.fixture
-def bridge(sample_video, tmp_path):
+def bridge(gap_video, tmp_path):
     # Ko'prik videoni o'z papkasiga saqlagandek qilamiz.
     server_file = tmp_path / "bridge-data" / TOKEN / "videos" / "file_0.mp4"
     server_file.parent.mkdir(parents=True)
-    shutil.copy(sample_video, server_file)
+    shutil.copy(gap_video, server_file)
     fake = FakeBridge(server_file)
     yield fake
     fake.stop()
 
 
-async def test_big_video_goes_through_bridge(bridge, tmp_path):
+async def test_big_video_is_cut_through_bridge(bridge, tmp_path):
     cfg = Config(
         token=TOKEN,
         allowed_user_ids=(OWNER_ID,),
@@ -114,14 +114,20 @@ async def test_big_video_goes_through_bridge(bridge, tmp_path):
     finally:
         await app.shutdown()
 
-    assert bridge.methods() == ["getMe", "sendMessage", "getFile", "sendMessage", "sendVideo"]
+    assert bridge.methods() == [
+        "getMe", "sendMessage", "getFile", "sendMessage", "sendMessage", "sendVideo",
+    ]
 
     texts = [parse_qs(b)["text"][0] for m, b in bridge.calls if m == "sendMessage"]
     assert texts[0].startswith("Videongizni oldim")
-    assert "Davomiyligi: 3 soniya" in texts[1]
+    assert "Davomiyligi: 6 soniya" in texts[1]
+    assert texts[2] == main.CUTTING_TEXT
 
-    # Video ko'prikka qayta yuklanmaydi — faqat diskdagi manzili (file://) beriladi.
-    sent = parse_qs(bridge.calls[-1][1])["video"][0]
-    assert sent == bridge.video_file.as_uri()
+    # Kesilgan video ko'prikka qayta yuklanmaydi — faqat diskdagi manzili (file://) beriladi.
+    sent = parse_qs(bridge.calls[-1][1])
+    work_uri = (tmp_path / "work").as_uri()
+    assert sent["video"][0].startswith(work_uri)
+    assert sent["video"][0].endswith("/jimliksiz.mp4")
+    assert sent["caption"][0].startswith("✂️ Jimlik kesildi: 6 soniya → 4 soniya")
     # Ishlatilgan video diskdan o'chirildi.
     assert not bridge.video_file.exists()

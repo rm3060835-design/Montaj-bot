@@ -67,25 +67,73 @@ async def test_start_greets_in_uzbek(cloud_context):
     text = replies(msg)[0]
     assert "Assalomu alaykum" in text
     assert "video yuboring" in text
+    assert "jim joylarni kesib" in text
 
 
-async def test_video_is_received_described_and_sent_back(sample_video, cloud_context):
-    media = make_media(sample_video.stat().st_size, sample_video)
+def sent_video(msg):
+    """Bot yuborgan video: (fayl yo'li, izoh)."""
+    kwargs = msg.reply_video.call_args.kwargs
+    return kwargs["video"], kwargs["caption"]
+
+
+async def test_silence_is_cut_and_sent_back(gap_video, cloud_context):
+    media = make_media(gap_video.stat().st_size, gap_video)
     msg = make_message(video=media)
+    seen = {}
+
+    async def remember(**kwargs):
+        # Vaqtinchalik papka o'chirilishidan oldin faylni tekshiramiz
+        seen["duration"] = video.get_duration(kwargs["video"])
+
+    msg.reply_video.side_effect = remember
 
     await main.handle_video(SimpleNamespace(message=msg), cloud_context)
 
     texts = replies(msg)
     assert texts[0].startswith("Videongizni oldim")
-    assert "Davomiyligi: 3 soniya" in texts[1]
-    assert "Hajmi:" in texts[1]
-    msg.reply_video.assert_awaited_once()
+    assert "Davomiyligi: 6 soniya" in texts[1]
+    assert texts[2] == main.CUTTING_TEXT
+    path, caption = sent_video(msg)
+    assert path.name == "jimliksiz.mp4"
+    assert caption == "✂️ Jimlik kesildi: 6 soniya → 4 soniya (2 soniya qisqardi)"
+    assert seen["duration"] == pytest.approx(4.3, abs=0.15)
     # Vaqtinchalik papka tozalangan bo'lishi kerak
     assert list(Path(cloud_context.bot_data["config"].work_dir).iterdir()) == []
 
 
-async def test_video_sent_as_file_is_accepted(sample_video, cloud_context):
-    media = make_media(sample_video.stat().st_size, sample_video)
+async def test_video_without_silence(sample_video, cloud_context):
+    msg = make_message(video=make_media(sample_video.stat().st_size, sample_video))
+
+    await main.handle_video(SimpleNamespace(message=msg), cloud_context)
+
+    assert replies(msg)[-1] == main.NO_SILENCE_TEXT
+    msg.reply_video.assert_not_called()
+
+
+async def test_video_without_audio(silent_video, cloud_context):
+    msg = make_message(video=make_media(silent_video.stat().st_size, silent_video))
+
+    await main.handle_video(SimpleNamespace(message=msg), cloud_context)
+
+    assert replies(msg)[-1] == main.NO_AUDIO_TEXT
+    msg.reply_video.assert_not_called()
+
+
+async def test_cut_failure_gives_friendly_error(gap_video, cloud_context, monkeypatch):
+    def broken(*args):
+        raise video.VideoError("buzildi")
+
+    monkeypatch.setattr(main.video, "cut_silences", broken)
+    msg = make_message(video=make_media(gap_video.stat().st_size, gap_video))
+
+    await main.handle_video(SimpleNamespace(message=msg), cloud_context)
+
+    assert replies(msg)[-1] == main.CUT_ERROR_TEXT
+    msg.reply_video.assert_not_called()
+
+
+async def test_video_sent_as_file_is_accepted(gap_video, cloud_context):
+    media = make_media(gap_video.stat().st_size, gap_video)
     media.mime_type = "video/mp4"
     msg = make_message(document=media)
 
@@ -108,11 +156,11 @@ async def test_over_20mb_is_refused_without_bridge(cloud_context):
     msg.reply_video.assert_not_called()
 
 
-async def test_big_video_is_accepted_with_bridge(sample_video, local_context, tmp_path):
+async def test_big_video_is_cut_with_bridge(gap_video, local_context, tmp_path):
     # Ko'prik videoni o'z papkasiga yuklab qo'ygan deb faraz qilamiz.
     server_file = tmp_path / "server" / FAKE_TOKEN / "videos" / "file_7.mp4"
     server_file.parent.mkdir(parents=True)
-    shutil.copy(sample_video, server_file)
+    shutil.copy(gap_video, server_file)
     media = make_media(500 * 1024 * 1024, file_path=str(server_file))
     msg = make_message(video=media)
 
@@ -120,10 +168,12 @@ async def test_big_video_is_accepted_with_bridge(sample_video, local_context, tm
 
     texts = replies(msg)
     assert texts[0].startswith("Videongizni oldim")
-    assert "Davomiyligi: 3 soniya" in texts[1]
-    # Nusxa olinmaydi, ko'prikdagi fayl to'g'ridan-to'g'ri yuboriladi
+    assert "Davomiyligi: 6 soniya" in texts[1]
+    # Nusxa olinmaydi, ko'prikdagi fayl to'g'ridan-to'g'ri ishlatiladi
     media.get_file.return_value.download_to_drive.assert_not_called()
-    assert msg.reply_video.call_args.kwargs["video"] == server_file
+    path, _ = sent_video(msg)
+    # Natija ko'prik ham ko'ra oladigan umumiy papkada yaratiladi
+    assert Path(local_context.bot_data["config"].work_dir) in path.parents
     # Ishlatib bo'lingach, disk to'lmasligi uchun o'chiriladi
     assert not server_file.exists()
 
@@ -133,10 +183,8 @@ async def test_3gb_video_is_accepted_with_bridge(local_context):
     media.get_file.side_effect = RuntimeError("bu yerda to'xtaymiz")
     msg = make_message(video=media)
 
-    try:
+    with pytest.raises(RuntimeError):
         await main.handle_video(SimpleNamespace(message=msg), local_context)
-    except RuntimeError:
-        pass
 
     assert replies(msg)[0].startswith("Videongizni oldim")
     media.get_file.assert_called_once()
@@ -154,19 +202,17 @@ async def test_over_4gb_is_refused_even_with_bridge(local_context):
     media.get_file.assert_not_called()
 
 
-async def test_too_big_to_send_back_is_explained(sample_video, local_context, tmp_path, monkeypatch):
+async def test_too_big_to_send_back_is_explained(gap_video, local_context, tmp_path, monkeypatch):
     # Haqiqiy 2 GB fayl yaratmaslik uchun yuborish chegarasini vaqtincha kichraytiramiz.
     monkeypatch.setattr(main.video, "max_send_size", lambda local_mode: 1000)
     server_file = tmp_path / "videos" / "big.mp4"
     server_file.parent.mkdir()
-    shutil.copy(sample_video, server_file)
+    shutil.copy(gap_video, server_file)
     msg = make_message(video=make_media(server_file.stat().st_size, file_path=str(server_file)))
 
     await main.handle_video(SimpleNamespace(message=msg), local_context)
 
-    texts = replies(msg)
-    assert "Davomiyligi: 3 soniya" in texts[1]
-    assert "qaytarib yubora olmayman" in texts[2]
+    assert "yubora olmayman" in replies(msg)[-1]
     msg.reply_video.assert_not_called()
     assert not server_file.exists()  # baribir tozalanadi
 

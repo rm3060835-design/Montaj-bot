@@ -4,7 +4,9 @@ Ikki rejimda ishlaydi:
 - oddiy: Telegram'ning umumiy serveri orqali (video 20 MB gacha);
 - ko'prik: o'zimizning Local Bot API Server orqali (4 GB gacha qabul qiladi, 2 GB gacha qaytaradi).
 """
+import asyncio
 import logging
+import subprocess
 import tempfile
 from pathlib import Path
 
@@ -25,7 +27,8 @@ CLOUD_LOGOUT_MARKER = ".cloud_logged_out"
 WELCOME_TEXT = (
     "Assalomu alaykum! 👋\n"
     "Men montaj botman. Menga video yuboring — men uni qabul qilib, "
-    "davomiyligi va hajmini aytaman."
+    "davomiyligi va hajmini aytaman, keyin gapirilmagan jim joylarni kesib, "
+    "qisqargan videoni qaytaraman ✂️"
 )
 TOO_BIG_TEXT = (
     "Kechirasiz, bu video juda katta ({size}). 😔\n"
@@ -34,9 +37,14 @@ TOO_BIG_TEXT = (
 )
 RECEIVED_TEXT = "Videongizni oldim ✅ Tekshiryapman..."
 INFO_TEXT = "📹 Davomiyligi: {duration}\n📦 Hajmi: {size}"
+CUTTING_TEXT = "✂️ Jim joylarni kesyapman... Uzun videoda bu bir necha daqiqa olishi mumkin."
+CUT_CAPTION = "✂️ Jimlik kesildi: {before} → {after} ({removed} qisqardi)"
+NO_SILENCE_TEXT = "Videoda kesiladigan jim joy topilmadi — u allaqachon ixcham 👍"
+NO_AUDIO_TEXT = "Videoda ovoz yo'q, shuning uchun jim joylarni aniqlab bo'lmadi."
+CUT_ERROR_TEXT = "Jim joylarni kesishda xatolik bo'ldi. Iltimos, boshqa video yuborib ko'ring."
 CANT_SEND_BACK_TEXT = (
-    "Bu video {size} — Telegram botlarga {limit} dan katta faylni yuborishga ruxsat bermaydi, "
-    "shuning uchun uni qaytarib yubora olmayman. Lekin qabul qildim va ishlay olaman ✅"
+    "Tayyor video {size} — Telegram botlarga {limit} dan katta faylni yuborishga ruxsat bermaydi, "
+    "shuning uchun uni yubora olmayman. Videoni qisqaroq qilib yuborib ko'ring."
 )
 ERROR_TEXT = "Videoni o'qishda xatolik bo'ldi. Iltimos, boshqa video yuborib ko'ring."
 
@@ -102,7 +110,7 @@ async def handle_video(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
                 await tg_file.download_to_drive(custom_path=path, read_timeout=LONG_TIMEOUT)
 
             try:
-                info = video.describe(path)
+                info = await asyncio.to_thread(video.describe, path)
             except (video.VideoError, OSError):
                 logger.exception("Videoni o'qib bo'lmadi")
                 await message.reply_text(ERROR_TEXT)
@@ -114,18 +122,45 @@ async def handle_video(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
                     size=video.format_size(info["size"]),
                 )
             )
+
+            await message.reply_text(CUTTING_TEXT)
+            result_path = Path(tmp) / "jimliksiz.mp4"
+            try:
+                # ffmpeg uzoq ishlaydi — bot bu vaqtda "qotib qolmasligi" uchun alohida oqimda.
+                result = await asyncio.to_thread(video.cut_silences, path, result_path)
+            except (video.VideoError, OSError, subprocess.TimeoutExpired):
+                logger.exception("Jimlikni kesib bo'lmadi")
+                await message.reply_text(CUT_ERROR_TEXT)
+                return
+
+            if result["status"] == "no_audio":
+                await message.reply_text(NO_AUDIO_TEXT)
+                return
+            if result["status"] == "no_silence":
+                await message.reply_text(NO_SILENCE_TEXT)
+                return
+
+            # Ko'prikdagi asl nusxa endi kerak emas — diskni darhol bo'shatamiz.
+            if server_copy is not None:
+                server_copy.unlink(missing_ok=True)
+
+            out_size = result_path.stat().st_size
             send_limit = video.max_send_size(config.local_mode)
-            if info["size"] > send_limit:
+            if out_size > send_limit:
                 await message.reply_text(
                     CANT_SEND_BACK_TEXT.format(
-                        size=video.format_size(info["size"]),
+                        size=video.format_size(out_size),
                         limit=video.format_size(send_limit),
                     )
                 )
                 return
             await message.reply_video(
-                video=path,
-                caption="Mana videongiz 🎬",
+                video=result_path,
+                caption=CUT_CAPTION.format(
+                    before=video.format_duration(result["before"]),
+                    after=video.format_duration(result["after"]),
+                    removed=video.format_duration(result["removed"]),
+                ),
                 supports_streaming=True,
                 read_timeout=LONG_TIMEOUT,
                 write_timeout=LONG_TIMEOUT,

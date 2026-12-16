@@ -1,6 +1,11 @@
 # Montaj-bot
 
-Telegram bot: video qabul qiladi, davomiyligi va hajmini aytadi, videoni qaytarib yuboradi.
+Telegram bot: video qabul qiladi, davomiyligi va hajmini aytadi, gapirilmagan jim joylarni
+avtomatik kesib, qisqargan videoni qaytaradi.
+
+Jimlikni kesish sozlamalari `bot/video.py` boshidagi `SILENCE_*` o'zgarmaslarida:
+-35 dB dan past ovoz, 0.6 soniyadan uzun pauza kesiladi, gap atrofida 0.15 soniya zaxira qoldiriladi.
+Asl ranglar va o'lcham saqlanadi. 1 protsessorli serverda taxminan video uzunligiga teng vaqt oladi.
 Faqat ruxsat berilgan odamlarga javob beradi.
 
 Ikki rejimda ishlaydi:
@@ -53,7 +58,7 @@ Eslatmalar:
 ## Fayllar
 
 - `bot/main.py` — Telegram bilan ishlash (xabarlar, javoblar, ko'prikka ulanish)
-- `bot/video.py` — video bilan ishlash (keyin kesish va montaj shu yerga qo'shiladi)
+- `bot/video.py` — video bilan ishlash: ma'lumot, jimlikni kesish (keyin montaj ham shu yerga)
 - `bot/config.py` — sozlamalarni o'qish
 - `Dockerfile` — bot (ffmpeg bilan)
 - `docker-compose.yml` — bot + ko'prik birga
