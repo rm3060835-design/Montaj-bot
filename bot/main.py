@@ -74,9 +74,9 @@ async def handle_video(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
             await message.reply_video(video=fh, caption="Mana videongiz 🎬")
 
 
-def build_application(token: str, allowed_user_id: int) -> Application:
+def build_application(token: str, allowed_user_ids) -> Application:
     app = Application.builder().token(token).build()
-    owner_only = filters.User(user_id=allowed_user_id)
+    owner_only = filters.User(user_id=list(allowed_user_ids))
     app.add_handler(CommandHandler("start", start, filters=owner_only))
     app.add_handler(
         MessageHandler(owner_only & (filters.VIDEO | filters.Document.VIDEO), handle_video)
@@ -91,8 +91,8 @@ def main() -> None:
     # Tokenning o'zi log'larga chiqmasligi uchun httpx so'rov log'larini o'chiramiz.
     logging.getLogger("httpx").setLevel(logging.WARNING)
     config = load_config()
-    app = build_application(config.token, config.allowed_user_id)
-    logger.info("Bot ishga tushdi")
+    app = build_application(config.token, config.allowed_user_ids)
+    logger.info("Bot ishga tushdi, ruxsat berilganlar soni: %d", len(config.allowed_user_ids))
     app.run_polling(allowed_updates=Update.ALL_TYPES)
 
 

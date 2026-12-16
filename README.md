@@ -1,14 +1,14 @@
 # Montaj-bot
 
 Telegram bot (1-bosqich): video qabul qiladi, davomiyligi va hajmini aytadi, videoni qaytarib yuboradi.
-Faqat egasiga javob beradi.
+Faqat ruxsat berilgan odamlarga javob beradi.
 
 ## Sozlamalar (server sozlamalarida beriladi, kodda emas)
 
 | Nomi | Nima |
 |---|---|
 | `TELEGRAM_BOT_TOKEN` | @BotFather bergan token (maxfiy) |
-| `ALLOWED_USER_ID` | Sizning Telegram ID raqamingiz (@userinfobot dan bilish mumkin) |
+| `ALLOWED_USER_ID` | Ruxsat berilgan Telegram ID raqamlar, vergul bilan: `111,222,333` (ID'ni @userinfobot dan bilish mumkin) |
 
 ## Fayllar
 

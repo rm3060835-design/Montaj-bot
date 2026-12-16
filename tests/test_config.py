@@ -6,7 +6,12 @@ from bot.config import ConfigError, load_config
 def test_loads_values():
     cfg = load_config({"TELEGRAM_BOT_TOKEN": "fake-token", "ALLOWED_USER_ID": " 12345 "})
     assert cfg.token == "fake-token"
-    assert cfg.allowed_user_id == 12345
+    assert cfg.allowed_user_ids == (12345,)
+
+
+def test_loads_several_ids():
+    cfg = load_config({"TELEGRAM_BOT_TOKEN": "x", "ALLOWED_USER_ID": "111, 222;333 444,111"})
+    assert cfg.allowed_user_ids == (111, 222, 333, 444)
 
 
 @pytest.mark.parametrize(
@@ -16,6 +21,8 @@ def test_loads_values():
         {"TELEGRAM_BOT_TOKEN": "", "ALLOWED_USER_ID": "1"},
         {"TELEGRAM_BOT_TOKEN": "x"},
         {"TELEGRAM_BOT_TOKEN": "x", "ALLOWED_USER_ID": "abc"},
+        {"TELEGRAM_BOT_TOKEN": "x", "ALLOWED_USER_ID": "111, abc"},
+        {"TELEGRAM_BOT_TOKEN": "x", "ALLOWED_USER_ID": " , "},
     ],
 )
 def test_missing_or_bad_values(env):

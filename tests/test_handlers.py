@@ -9,6 +9,7 @@ from telegram import Update
 from bot import main
 
 OWNER_ID = 111
+FRIEND_ID = 222
 STRANGER_ID = 999
 
 
@@ -122,12 +123,13 @@ def handlers_that_accept(app, update):
     return [h for h in app.handlers[0] if h.filters.check_update(update)]
 
 
-def test_only_owner_gets_answers():
+def test_only_allowed_people_get_answers():
     # Soxta token: tarmoqqa ulanmaydi, faqat filtrlar tekshiriladi.
-    app = main.build_application("123456:FAKE-TOKEN-FOR-TESTS", OWNER_ID)
+    app = main.build_application("123456:FAKE-TOKEN-FOR-TESTS", (OWNER_ID, FRIEND_ID))
 
-    assert handlers_that_accept(app, make_update(OWNER_ID, text="/start"))
-    assert handlers_that_accept(app, make_update(OWNER_ID, with_video=True))
+    for user_id in (OWNER_ID, FRIEND_ID):
+        assert handlers_that_accept(app, make_update(user_id, text="/start"))
+        assert handlers_that_accept(app, make_update(user_id, with_video=True))
 
     assert not handlers_that_accept(app, make_update(STRANGER_ID, text="/start"))
     assert not handlers_that_accept(app, make_update(STRANGER_ID, with_video=True))

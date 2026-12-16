@@ -4,6 +4,7 @@ Token hech qachon kodda saqlanmaydi: u faqat TELEGRAM_BOT_TOKEN
 maxfiy sozlamasidan olinadi.
 """
 import os
+import re
 from dataclasses import dataclass
 
 
@@ -14,7 +15,7 @@ class ConfigError(Exception):
 @dataclass(frozen=True)
 class Config:
     token: str
-    allowed_user_id: int
+    allowed_user_ids: tuple
 
 
 def load_config(env=None) -> Config:
@@ -24,12 +25,18 @@ def load_config(env=None) -> Config:
     if not token:
         raise ConfigError("TELEGRAM_BOT_TOKEN sozlamasi berilmagan.")
 
-    raw_id = (env.get("ALLOWED_USER_ID") or "").strip()
-    if not raw_id:
+    # Bir nechta ID vergul yoki bo'sh joy bilan ajratib yoziladi: "111, 222 333"
+    parts = [p for p in re.split(r"[,;\s]+", env.get("ALLOWED_USER_ID") or "") if p]
+    if not parts:
         raise ConfigError("ALLOWED_USER_ID sozlamasi berilmagan.")
-    try:
-        allowed_user_id = int(raw_id)
-    except ValueError:
-        raise ConfigError("ALLOWED_USER_ID faqat raqamlardan iborat bo'lishi kerak.") from None
+    ids = []
+    for part in parts:
+        try:
+            ids.append(int(part))
+        except ValueError:
+            raise ConfigError(
+                f"ALLOWED_USER_ID ichida noto'g'ri qiymat: {part!r}. "
+                "Faqat raqamlar, vergul bilan ajratilgan bo'lishi kerak."
+            ) from None
 
-    return Config(token=token, allowed_user_id=allowed_user_id)
+    return Config(token=token, allowed_user_ids=tuple(dict.fromkeys(ids)))
